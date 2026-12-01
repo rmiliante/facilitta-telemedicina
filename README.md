@@ -172,3 +172,5 @@ o limite já tiver sido atingido.
 - Tela de reagendamento e histórico de faltas
 - Relatório mensal de consultas realizadas por especialidade (para a
   prestação de contas com a prefeitura)
+
+<!-- teste de envio ao main: 2026-12-01 -->
