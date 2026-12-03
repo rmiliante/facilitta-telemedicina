@@ -4,6 +4,7 @@ import { addGeneratedPatientDocument, signPatientDocuments } from "@/lib/patient
 import { emitir, urlDocumento, PrescricoesError, type DocumentoEmissao, type MedicamentoItem } from "@/lib/prescrevePrescricoes";
 import { KIND_TITLES } from "@/lib/prescriptionPdf";
 import { saveCustomExams } from "@/lib/customExams";
+import { EXAMS } from "@/data/exames";
 import { audit } from "@/lib/audit";
 import { registrarItens } from "@/lib/prescricoesRegistro";
 import { classifyMedication, tipoControleApi } from "@/lib/controlledMeds";
@@ -54,10 +55,24 @@ function dataBR(iso: string | null | undefined): string | undefined {
   return m ? m[3] + "/" + m[2] + "/" + m[1] : undefined;
 }
 
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const GRUPO_POR_NOME = new Map(EXAMS.map(([nome, grupo]) => [semAcento(nome), grupo]));
+const PALAVRAS_IMAGEM =
+  /ressonancia|tomografia|ultrassom|ultrassonografia|\busg\b|raio[- ]?x|\brx\b|radiografia|ecocardiograma|\beco\b|mamografia|densitometria|cintilografia|doppler|angio|colonoscopia|endoscopia|eletrocardiograma|\becg\b|holter|\bmapa\b|ergometric|eletroencefalograma|eletroneuromiografia|\benmg\b|\beeg\b|pet[- ]?ct|\bpet\b|arteriografia|cateterismo|espirometria|polissonografia|audiometria|fundoscopia|campimetria|capilaroscopia/;
+
+/** Laboratório = vai todo junto na mesma página; imagem e demais procedimentos = uma página cada. */
+function ehExameLaboratorial(nome: string): boolean {
+  const grupo = GRUPO_POR_NOME.get(semAcento(nome));
+  if (grupo) return grupo === "Laboratório";
+  // Exame digitado à mão (fora do catálogo): só é "imagem" se tiver cara de imagem/procedimento.
+  return !PALAVRAS_IMAGEM.test(semAcento(nome));
+}
+
 function montarDocumentos(kind: Kind, items: Item[], notes: string): DocumentoEmissao[] {
   if (kind === "exame") {
-    // Uma página (um documento) por exame, todos na MESMA chamada e na mesma sessão de
-    // assinatura. A API aceita até 10 documentos por vez; acima disso volta a juntar tudo em um.
+    // Exames de IMAGEM (e demais procedimentos): uma página por exame. Exames de LABORATÓRIO:
+    // todos juntos na mesma página. Tudo na mesma chamada e sessão de assinatura (a API aceita
+    // até 10 documentos por vez; acima disso volta a juntar tudo em um).
     const um = (lista: Item[]): DocumentoEmissao => ({
       tipo: "pedido_exame",
       exames: lista.map((it) => ({
@@ -66,7 +81,10 @@ function montarDocumentos(kind: Kind, items: Item[], notes: string): DocumentoEm
       })),
       informacoes: notes.trim() || undefined,
     });
-    return items.length > 1 && items.length <= 10 ? items.map((it) => um([it])) : [um(items)];
+    const lab = items.filter((it) => ehExameLaboratorial(it.name));
+    const outros = items.filter((it) => !ehExameLaboratorial(it.name));
+    const docs = [...(lab.length ? [um(lab)] : []), ...outros.map((it) => um([it]))];
+    return docs.length >= 1 && docs.length <= 10 ? docs : [um(items)];
   }
   if (kind === "atestado") {
     const paragrafos = notes
