@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createDoctorSession, DUMMY_PASSWORD_HASH } from "@/lib/auth";
+import { clearMasterBackup } from "@/lib/impersonation";
 import { audit, LOGIN_LOCKED_MESSAGE, loginLocked } from "@/lib/audit";
 
 /**
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "E-mail ou senha inválidos" }, { status: 401 });
   }
 
+  await clearMasterBackup();
   await createDoctorSession({
     doctorId: doctor.id,
     name: doctor.name,

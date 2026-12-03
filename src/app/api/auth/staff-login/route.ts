@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createStaffSession, DUMMY_PASSWORD_HASH } from "@/lib/auth";
+import { clearMasterBackup } from "@/lib/impersonation";
 import { audit, LOGIN_LOCKED_MESSAGE, loginLocked } from "@/lib/audit";
 import { normalizeRole } from "@/lib/permissions";
 
@@ -48,6 +49,8 @@ export async function POST(req: NextRequest) {
   if (!role) {
     return NextResponse.json({ error: "Nível de acesso inválido. Fale com o administrador." }, { status: 403 });
   }
+  // Um login novo nunca herda o "voltar ao Master" de uma troca de perfil anterior.
+  await clearMasterBackup();
   await createStaffSession({
     staffId: staff.id,
     name: staff.name,

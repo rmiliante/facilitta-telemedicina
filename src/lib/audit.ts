@@ -13,6 +13,8 @@ export const AUDIT_ACTIONS = {
   login_ok: "Login",
   login_falhou: "Login recusado",
   login_bloqueado: "Login bloqueado (muitas tentativas)",
+  trocar_perfil: "Master trocou de perfil (ver como outro usuário)",
+  voltar_master: "Voltou ao perfil Master",
   troca_senha: "Troca de senha",
   troca_senha_falhou: "Troca de senha recusada (senha atual incorreta)",
   ver_paciente: "Abriu cadastro do paciente",
