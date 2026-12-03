@@ -21,7 +21,7 @@ interface PatientRow {
   cns: string | null;
 }
 
-type Form = Endereco & { birthDate: string; phone: string; email: string };
+type Form = Endereco & { birthDate: string; phone: string; email: string; cpf: string };
 
 const inputCls =
   "w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-brand-teal-dark";
@@ -77,6 +77,7 @@ export default function DoctorPatientsClient() {
   function startEdit(p: PatientRow) {
     setEditId(p.id);
     setForm({
+      cpf: "",
       birthDate: p.birth_date ?? "",
       phone: p.phone ?? "",
       email: p.email ?? "",
@@ -98,7 +99,7 @@ export default function DoctorPatientsClient() {
       const res = await fetch("/api/doctor/patients/" + p.id, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(form.cpf.trim() ? form : { ...form, cpf: undefined }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -162,8 +163,14 @@ export default function DoctorPatientsClient() {
                 <div className="space-y-4 border-t border-zinc-200 px-4 py-3">
                   {editing && form ? (
                     <div>
-                      <p className="mb-2 text-xs text-zinc-500">Nome e CPF não podem ser alterados aqui.</p>
+                      <p className="mb-2 text-xs text-zinc-500">O nome não pode ser alterado aqui. O CPF só pode ser preenchido quando estiver em branco.</p>
                       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                        {!p.cpf && (
+                          <label className="text-xs sm:col-span-2">
+                            <span className="mb-1 block font-medium text-zinc-600">CPF (paciente sem CPF cadastrado)</span>
+                            <input value={form.cpf} onChange={(e) => setForm({ ...form, cpf: e.target.value })} placeholder="só números" inputMode="numeric" className={inputCls} />
+                          </label>
+                        )}
                         <label className="text-xs">
                           <span className="mb-1 block font-medium text-zinc-600">Data de nascimento</span>
                           <input type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} className={inputCls} />

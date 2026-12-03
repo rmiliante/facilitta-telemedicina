@@ -588,10 +588,13 @@ export default function PrescriptionPanel({
         const data = res ? await res.json().catch(() => ({})) : {};
 
         if (res?.ok) {
-          const doc = data.document as IssuedDocument;
-          onIssued(doc);
+          // Pedido de exame sai com uma página por exame: data.documents traz todas.
+          const docs = ((data.documents as IssuedDocument[] | undefined) ?? [data.document as IssuedDocument]);
+          for (const doc of docs) {
+            onIssued(doc);
+            batch.push(doc);
+          }
           done.push(k);
-          batch.push(doc);
           setLastBatch([...batch]);
           // Limpa a aba emitida: se outra falhar, tentar de novo não duplica esta.
           setItemsByKind((all) => ({ ...all, [k]: [{ ...EMPTY_ITEM }] }));

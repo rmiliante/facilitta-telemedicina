@@ -55,10 +55,14 @@ export async function PATCH(
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
 
-  // Só o Master altera nome e CPF; os demais níveis (ex.: atendente) editam apenas os outros dados.
+  // Só o Master altera nome e CPF já cadastrados. Os demais níveis (ex.: atendente) editam os
+  // outros dados e podem PREENCHER o CPF quando o paciente ainda não tem um.
   if ((await currentStaffRole()) !== "master") {
     delete body.fullName;
-    delete body.cpf;
+    if ("cpf" in body) {
+      const { data: atual } = await getSupabaseAdmin().from("patients").select("cpf").eq("id", id).maybeSingle();
+      if ((atual?.cpf ?? "").trim() !== "") delete body.cpf;
+    }
   }
 
   const update: Record<string, unknown> = {};

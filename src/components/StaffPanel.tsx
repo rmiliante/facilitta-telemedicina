@@ -1511,6 +1511,7 @@ function PacientesTab() {
   const [merging, setMerging] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({
+    cpf: "",
     birthDate: "",
     phone: "",
     email: "",
@@ -1633,6 +1634,7 @@ function PacientesTab() {
   function startEdit(p: Patient) {
     setEditId(p.id);
     setEditForm({
+      cpf: "",
       birthDate: p.birth_date ?? "",
       phone: p.phone ?? "",
       email: p.email ?? "",
@@ -1653,7 +1655,7 @@ function PacientesTab() {
       const res = await fetch(`/api/admin/patients/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify(editForm.cpf.trim() ? editForm : { ...editForm, cpf: undefined }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1885,7 +1887,7 @@ function PacientesTab() {
             </div>
             {editId === p.id && (
               <div className="mt-3 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-                <p className="mb-2 text-xs text-zinc-500">Nome e CPF não podem ser alterados aqui.</p>
+                <p className="mb-2 text-xs text-zinc-500">O nome não pode ser alterado aqui. O CPF só pode ser preenchido quando estiver em branco.</p>
                 <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
                   <label className="text-xs">
                     <span className="mb-1 block font-medium text-zinc-600">Nome</span>
@@ -1893,7 +1895,11 @@ function PacientesTab() {
                   </label>
                   <label className="text-xs">
                     <span className="mb-1 block font-medium text-zinc-600">CPF</span>
-                    <input value={p.cpf ?? ""} disabled className="w-full rounded-md border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-sm text-zinc-500" />
+                    {p.cpf ? (
+                      <input value={p.cpf} disabled className="w-full rounded-md border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-sm text-zinc-500" />
+                    ) : (
+                      <input value={editForm.cpf} onChange={(e) => setEditForm((f) => ({ ...f, cpf: e.target.value }))} placeholder="Preencher CPF (só números)" inputMode="numeric" className="w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-brand-teal-dark" />
+                    )}
                   </label>
                   <label className="text-xs">
                     <span className="mb-1 block font-medium text-zinc-600">Data de nascimento</span>

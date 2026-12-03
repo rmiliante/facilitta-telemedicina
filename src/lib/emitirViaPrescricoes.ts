@@ -56,14 +56,17 @@ function dataBR(iso: string | null | undefined): string | undefined {
 
 function montarDocumentos(kind: Kind, items: Item[], notes: string): DocumentoEmissao[] {
   if (kind === "exame") {
-    return [{
+    // Uma página (um documento) por exame, todos na MESMA chamada e na mesma sessão de
+    // assinatura. A API aceita até 10 documentos por vez; acima disso volta a juntar tudo em um.
+    const um = (lista: Item[]): DocumentoEmissao => ({
       tipo: "pedido_exame",
-      exames: items.map((it) => ({
+      exames: lista.map((it) => ({
         nome_exame: it.name,
         observacoes: (it.instructions ?? "").trim() || undefined,
       })),
       informacoes: notes.trim() || undefined,
-    }];
+    });
+    return items.length > 1 && items.length <= 10 ? items.map((it) => um([it])) : [um(items)];
   }
   if (kind === "atestado") {
     const paragrafos = notes
@@ -153,7 +156,8 @@ export async function emitirViaPrescricoes(input: {
       { status: 409 }
     );
   }
-  await recuperarPdfsPendentes(doctor.id);
+  // Recupera PDFs pendentes em paralelo com a emissão (não faz o médico esperar por isso).
+  const recuperacao = recuperarPdfsPendentes(doctor.id);
 
   try {
     const docsEnviados = montarDocumentos(kind, items, notes);
@@ -179,9 +183,8 @@ export async function emitirViaPrescricoes(input: {
 
     // O PDF assinado só baixa com o token do próprio médico (vale 24h; GET /me com o Refresh-Token renova).
     const bearer = await getDoctorBearer(doctor.id);
-    const salvos = [];
-    let faltouPdf = false;
-    for (const [i, emitido] of result.documentos.entries()) {
+    // Baixa e salva todos os PDFs ao mesmo tempo (antes era um por vez).
+    const processados = await Promise.all(result.documentos.map(async (emitido, i) => {
       const fileName =
         FILE_PREFIX[kind] + (multi ? " " + (i + 1) : "") + " - " + patient.full_name + " - " + stamp + ".pdf";
       let saved = null;
@@ -215,7 +218,6 @@ export async function emitirViaPrescricoes(input: {
         status: saved ? "emitido" : "emitido_sem_pdf",
       });
       if (saved) {
-        salvos.push(saved);
         const enviado = docsEnviados[i];
         const itensDoc =
           enviado?.tipo === "receita"
@@ -225,8 +227,11 @@ export async function emitirViaPrescricoes(input: {
               : [];
         await registrarItens({ docPath: saved.path, patientId: patient.id, kind, itens: itensDoc });
       }
-      else faltouPdf = true;
-    }
+      return saved;
+    }));
+    await recuperacao;
+    const salvos = processados.filter((d): d is NonNullable<typeof d> => d !== null);
+    const faltouPdf = salvos.length < processados.length;
 
     if (faltouPdf) {
       return NextResponse.json(

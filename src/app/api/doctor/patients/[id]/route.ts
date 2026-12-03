@@ -3,6 +3,8 @@ import { getDoctorSession } from "@/lib/auth";
 import { doctorCanAccessPatient } from "@/lib/appointments";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { audit, patientName } from "@/lib/audit";
+import { formatCpf } from "@/lib/format";
+import { findPatientsByCpf } from "@/lib/patientLookup";
 
 // O médico edita só contato e endereço. Nome e CPF ficam com o Master.
 const EDITABLE_FIELDS: Record<string, string> = {
@@ -32,6 +34,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const update: Record<string, unknown> = {};
   for (const [key, column] of Object.entries(EDITABLE_FIELDS)) {
     if (key in body) update[column] = body[key] || null;
+  }
+  // CPF: o médico só pode preencher quando o paciente ainda não tem um.
+  if (typeof body.cpf === "string" && body.cpf.trim() !== "") {
+    const supabase = getSupabaseAdmin();
+    const { data: atual } = await supabase.from("patients").select("cpf").eq("id", id).maybeSingle();
+    if ((atual?.cpf ?? "").trim() === "") {
+      const cpf = formatCpf(body.cpf);
+      if (cpf) {
+        const others = (await findPatientsByCpf(cpf)).filter((p) => p.id !== id);
+        if (others.length > 0) {
+          return NextResponse.json({ error: `Esse CPF já pertence ao cadastro de ${others[0].full_name}.` }, { status: 409 });
+        }
+        update.cpf = cpf;
+      }
+    }
   }
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: "Nada para atualizar" }, { status: 400 });
