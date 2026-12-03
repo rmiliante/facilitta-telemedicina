@@ -101,7 +101,12 @@ export function apiAllowed(role: StaffRole, pathname: string, method: string): b
 
   switch (role) {
     case "atendente":
-      return lists || under(pathname, "/api/admin/patients") || under(pathname, "/api/admin/appointments");
+      return (
+        lists ||
+        under(pathname, "/api/admin/patients") ||
+        under(pathname, "/api/admin/appointments") ||
+        under(pathname, "/api/admin/agenda-encerrada")
+      );
     case "agendamento":
       return (
         lists ||
@@ -115,6 +120,7 @@ export function apiAllowed(role: StaffRole, pathname: string, method: string): b
         lists ||
         under(pathname, "/api/admin/patients") ||
         under(pathname, "/api/admin/appointments") ||
+        under(pathname, "/api/admin/agenda-encerrada") ||
         (isRead(method) &&
           (under(pathname, "/api/admin/dashboard") ||
             under(pathname, "/api/admin/dashboard-pacientes") ||
