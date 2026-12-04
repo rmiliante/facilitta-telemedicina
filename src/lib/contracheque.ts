@@ -18,6 +18,7 @@ export interface FolhaLinha {
   irrf: number;
   fgts: number;
   liquido: number;
+  salario_familia?: number;
 }
 
 const MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -56,6 +57,7 @@ function reciboHtml(l: FolhaLinha, comp: string, pagamento: string): string {
   let rows = lin("001", "Salário", l.dias + " dias", l.salario, null);
   if (l.comissao > 0) rows += lin("002", "Comissões sobre vendas", "", l.comissao, null);
   if (l.dsr > 0) rows += lin("003", "DSR sobre comissões", "", l.dsr, null);
+  if ((l.salario_familia ?? 0) > 0) rows += lin("004", "Salário-família", "", l.salario_familia ?? 0, null);
   rows += lin("101", "INSS (empregado)", "", null, l.inss);
   if (l.irrf > 0) rows += lin("102", "IRRF", "", null, l.irrf);
   return (
@@ -63,7 +65,7 @@ function reciboHtml(l: FolhaLinha, comp: string, pagamento: string): string {
     "<div style='text-align:right'><b>" + EMPREGADOR.nome + "</b><br>CNPJ " + EMPREGADOR.cnpj + "</div></div>" +
     "<table><tr><th>Empregado</th><th>CPF</th><th>Cargo</th><th>Admissão</th></tr><tr><td>" + esc(l.nome) + "</td><td>" + cpfFmt(l.cpf) + "</td><td>" + esc(l.cargo) + "</td><td>" + dataBr(l.admissao) + "</td></tr></table>" +
     "<h2>Proventos e descontos</h2><table><tr><th>Cód.</th><th>Descrição</th><th class='r'>Ref.</th><th class='r'>Proventos</th><th class='r'>Descontos</th></tr>" + rows +
-    "<tr class='tot'><td colspan='3'>Totais</td><td class='r'>" + money(bruto) + "</td><td class='r'>" + money(desc) + "</td></tr>" +
+    "<tr class='tot'><td colspan='3'>Totais</td><td class='r'>" + money(bruto + (l.salario_familia ?? 0)) + "</td><td class='r'>" + money(desc) + "</td></tr>" +
     "<tr class='liq'><td colspan='3'>LÍQUIDO A RECEBER</td><td colspan='2' class='r'>" + money(l.liquido) + "</td></tr></table>" +
     "<h2>Bases de cálculo</h2><table><tr><th>Base INSS</th><th>Base FGTS</th><th>FGTS do mês (8%)</th><th>Base IRRF</th></tr><tr><td>" + money(bruto) + "</td><td>" + money(bruto) + "</td><td>" + money(l.fgts) + "</td><td>" + money(Math.max(0, bruto - l.inss)) + "</td></tr></table>" +
     "<p>Data do pagamento: <b>" + dataBr(pagamento) + "</b></p>" +
