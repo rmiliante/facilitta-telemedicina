@@ -368,7 +368,7 @@ function quintoDiaUtil(comp: string): string {
   return ym + "-05";
 }
 
-interface FolhaRow { employee_id: string; competencia: string; salario: number; comissao: number; dsr: number; inss: number; irrf: number; fgts: number; liquido: number; pagamento: string | null; status: string }
+interface FolhaRow { employee_id: string; competencia: string; salario: number; comissao: number; dsr: number; inss: number; irrf: number; fgts: number; liquido: number; salario_familia?: number; pagamento: string | null; status: string }
 interface Passo { label: string; tipo: string; params: Record<string, string>; employee_id?: string; match: (e: Ev) => boolean }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -386,6 +386,11 @@ function FolhaMensal({ employees, comissoes }: { employees: DpEmployee[]; comiss
   const [confEnvio, setConfEnvio] = useState<"mes" | "todos" | null>(null);
   const [rodando, setRodando] = useState(false);
   const [prog, setProg] = useState<string[]>([]);
+  const [deps, setDeps] = useState<{ employee_id: string; nome: string; nascimento: string; sf_elegivel: boolean; sf_desde: string | null }[]>([]);
+  const [sfCfg, setSfCfg] = useState<{ cota: number; limite: number } | null>(null);
+  useEffect(() => {
+    fetch("/api/admin/dp/dependentes").then((r) => r.json()).then((d) => { setDeps(d.dependentes ?? []); setSfCfg(d.config ?? null); }).catch(() => {});
+  }, []);
 
   const carregarFolhas = useCallback(async () => {
     const d = await fetch("/api/admin/dp/folha/fechar").then((r) => r.json().catch(() => ({})));
@@ -445,9 +450,15 @@ function FolhaMensal({ employees, comissoes }: { employees: DpEmployee[]; comiss
   const tabelasOk = ok(evRub("SAL")) && ok(ev1020);
   const funcMes = ativos.filter((e) => porFunc[e.id]?.[cur]);
   const todosRem = funcMes.length > 0 && funcMes.every((e) => ok(evRem(e.id)));
+  /** Salário-família: cota por filho elegível (até 14 anos) se a remuneração do mês não passa do limite. Não entra na base de INSS/FGTS/IRRF. */
+  const sfDe = (empId: string, ym: string, base: number) => {
+    if (!sfCfg || base > sfCfg.limite) return 0;
+    const n = deps.filter((d) => d.employee_id === empId && d.sf_elegivel && (!d.sf_desde || d.sf_desde <= ym) && String(Number(d.nascimento.slice(0, 4)) + 14) + d.nascimento.slice(4, 7) >= ym).length;
+    return r2(n * sfCfg.cota);
+  };
   const linhasFolha: FolhaLinha[] = funcMes.map((e) => {
     const m = porFunc[e.id][cur];
-    return { employee_id: e.id, nome: e.full_name, cpf: e.cpf, cargo: e.role_title, admissao: e.admitted_at, dias: m.dias, salario: m.salario, comissao: m.comissao, dsr: m.dsr, inss: m.inss, irrf: m.irrf, fgts: m.fgts, liquido: r2(m.base - m.inss - m.irrf) };
+    return { employee_id: e.id, nome: e.full_name, cpf: e.cpf, cargo: e.role_title, admissao: e.admitted_at, dias: m.dias, salario: m.salario, comissao: m.comissao, dsr: m.dsr, inss: m.inss, irrf: m.irrf, fgts: m.fgts, salario_familia: sfDe(e.id, cur, m.base), liquido: r2(m.base - m.inss - m.irrf + sfDe(e.id, cur, m.base)) };
   });
   const pg = pagto || (cur ? quintoDiaUtil(cur) : "");
   const semComissao = funcMes.filter((e) => !comissoes.some((c) => c.employee_id === e.id && c.competencia === cur));
@@ -557,7 +568,7 @@ function FolhaMensal({ employees, comissoes }: { employees: DpEmployee[]; comiss
   function abrirContrachequesSalvos(c: string) {
     const ls: FolhaLinha[] = folhas.filter((f) => f.competencia === c).map((f) => {
       const e = employees.find((x) => x.id === f.employee_id);
-      return { employee_id: f.employee_id, nome: e?.full_name ?? "", cpf: e?.cpf ?? "", cargo: e?.role_title ?? "", admissao: e?.admitted_at ?? "", dias: porFunc[f.employee_id]?.[c]?.dias ?? 30, salario: Number(f.salario), comissao: Number(f.comissao), dsr: Number(f.dsr), inss: Number(f.inss), irrf: Number(f.irrf), fgts: Number(f.fgts), liquido: Number(f.liquido) };
+      return { employee_id: f.employee_id, nome: e?.full_name ?? "", cpf: e?.cpf ?? "", cargo: e?.role_title ?? "", admissao: e?.admitted_at ?? "", dias: porFunc[f.employee_id]?.[c]?.dias ?? 30, salario: Number(f.salario), comissao: Number(f.comissao), dsr: Number(f.dsr), inss: Number(f.inss), irrf: Number(f.irrf), fgts: Number(f.fgts), salario_familia: Number(f.salario_familia ?? 0), liquido: Number(f.liquido) };
     });
     const pgt = folhas.find((f) => f.competencia === c)?.pagamento ?? quintoDiaUtil(c);
     if (!abrirContracheques(ls, c, pgt)) setMsg("O navegador bloqueou a janela. Libere pop-ups e tente de novo.");
